@@ -2,11 +2,8 @@
 
 require_once "PFS0.php";
 
-require_once dirname(__FILE__) . '/../config.default.php';
-if (file_exists(dirname(__FILE__) . '/../config.php')) {
-    require_once dirname(__FILE__) . '/../config.php';
-}
-
+$gameDir = $setup->get_env_key('GAME_DIR');
+$contentUrl = $setup->get_env_key('CONTENT_URL');
 
 function guessFileType($path, $internalcheck = false)
 {
