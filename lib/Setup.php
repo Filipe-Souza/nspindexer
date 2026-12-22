@@ -25,6 +25,7 @@ class Setup {
             'STORAGE_NAME',
             'STORAGE_ENDPOINT',
             'STORAGE_PREFIX',
+            'TOKENS_FILE',
         ];
 
         if (file_exists($path)) {

@@ -5,14 +5,95 @@ var netInstallEnabled = false;
 var renameEnabled = false;
 var romInfoEnabled = false;
 
+// The session the server gave us for the access token. It lives in this
+// variable and nowhere else, so it is never written to disk and a refresh
+// asks for the token again.
+var session = null;
+
+// Every request to the server carries the session.
+$.ajaxSetup({
+    beforeSend: function (xhr) {
+        if (session) {
+            xhr.setRequestHeader('Authorization', 'Bearer ' + session);
+        }
+    }
+});
+
+// The server ends sessions after 12 hours, when it restarts, and when the
+// token is revoked. Whatever was being asked for then, ask for the token.
+$(document).ajaxError(function (event, xhr) {
+    if (xhr.status === 401 && session) {
+        session = null;
+        showSpinner(false);
+        showGate('The session has ended. Enter the access token again.');
+    }
+});
+
 $(document).ready(function () {
     $("#keyword").val("");
-    loadConfig();
     $('[data-bs-toggle="tooltip"]').each(function () {
         new bootstrap.Tooltip($(this));
     });
-    loadTitles();
+    showGate();
 })
+
+function showGate(message) {
+    $('#titleList').empty();
+    $('#gateError').text(message || '').toggleClass('d-none', !message);
+    $('#gate').removeClass('d-none');
+    $('#gateToken').val('').trigger('focus');
+    $('#gateSubmit').prop('disabled', true).text('Unlock');
+}
+
+$('#gateToken').on('input', function () {
+    $('#gateSubmit').prop('disabled', $(this).val().trim().length === 0);
+    $('#gateError').addClass('d-none');
+});
+
+$('#gateForm').on('submit', function (event) {
+    event.preventDefault();
+    var token = $('#gateToken').val().trim();
+    if (!token) {
+        return;
+    }
+    $('#gateSubmit').prop('disabled', true).text('Verifying\u2026');
+    $.ajax({
+        url: 'index.php?auth',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({token: token}),
+        dataType: 'json'
+    }).done(function (data) {
+        if (!data.session) {
+            $('#gateError').text('The server did not accept the token.').removeClass('d-none');
+            $('#gateSubmit').prop('disabled', false).text('Unlock');
+            return;
+        }
+        session = data.session;
+        $('#gateToken').val('');
+        $('#gate').addClass('d-none');
+        showSpinner(true);
+        loadConfig();
+        loadTitles();
+    }).fail(function (xhr) {
+        var message = (xhr.responseJSON && xhr.responseJSON.error) || 'Could not reach the server.';
+        $('#gateError').text(message).removeClass('d-none');
+        $('#gateSubmit').prop('disabled', false).text('Unlock');
+        $('#gateToken').trigger('select');
+    });
+});
+
+// A browser cannot send the session when it follows a download link, so the
+// server is asked for a link that is good for this one file for an hour.
+$(document).on('click', '.btnDownload', function (event) {
+    event.preventDefault();
+    $(this).blur();
+    $.getJSON('index.php?link=' + encodeURIComponent(decodeURI($(this).data('path'))), function (data) {
+        if (data.url) {
+            window.location.href = data.url;
+        }
+    });
+});
 
 $("#keyword").on('keydown', function (event) {
     if (event.keyCode == 13) {

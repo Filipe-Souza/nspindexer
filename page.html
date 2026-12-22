@@ -13,6 +13,20 @@
 </head>
 <body>
 
+<!-- Shown before anything is loaded. The page asks the server for nothing
+     until a token has been accepted. -->
+<div class="gate" id="gate">
+    <form class="gate-card" id="gateForm">
+        <h1><i class="bi-controller"></i> NSP Indexer</h1>
+        <p>This library is closed. Enter an access token to continue.</p>
+        <input type="password" class="form-control" id="gateToken" placeholder="nsp_&hellip;" autocomplete="off"
+               spellcheck="false" aria-label="Access token">
+        <p class="gate-err d-none" id="gateError" role="alert"></p>
+        <button class="btn btn-primary" type="submit" id="gateSubmit" disabled>Unlock</button>
+        <p class="gate-note">The token is held in memory for this page only. Refreshing asks for it again.</p>
+    </form>
+</div>
+
 <header>
     <nav class="navbar navbar-expand-md navbar-dark bg-dark shadow-sm">
         <div class="container">
@@ -167,7 +181,7 @@
                                                 data-bs-toggle="tooltip" data-bs-placement="left">
                                             <i class="bi-file-earmark-check"></i>
                                         </button>
-                                        <a href="<%=url%>" title="Download" class="btn btn-sm bg-primary text-light"
+                                        <a href="#" data-path="<%=path%>" title="Download" class="btnDownload btn btn-sm bg-primary text-light"
                                            data-bs-toggle="tooltip" data-bs-placement="left">
                                             <i class="bi-download"></i>
                                         </a>
@@ -221,7 +235,7 @@
                     data-bs-toggle="tooltip" data-bs-placement="left">
                 <i class="bi-file-earmark-check"></i>
             </button>
-            <a href="<%=url%>" title="Download" class="btn btn-sm bg-primary text-light" data-bs-toggle="tooltip"
+            <a href="#" data-path="<%=path%>" title="Download" class="btnDownload btn btn-sm bg-primary text-light" data-bs-toggle="tooltip"
                data-bs-placement="left">
                 <i class="bi-download"></i>
             </a>
@@ -243,7 +257,7 @@
                     data-bs-toggle="tooltip" data-bs-placement="left">
                 <i class="bi-file-earmark-check"></i>
             </button>
-            <a href="<%=url%>" title="Download" class="btn btn-sm bg-primary text-light" data-bs-toggle="tooltip"
+            <a href="#" data-path="<%=path%>" title="Download" class="btnDownload btn btn-sm bg-primary text-light" data-bs-toggle="tooltip"
                data-bs-placement="left">
                 <i class="bi-download"></i>
             </a>

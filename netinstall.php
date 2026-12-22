@@ -1,46 +1,6 @@
 <?php
 
-
-require 'lib/Setup.php';
-$setup = new Setup(dirname( __FILE__ ) . '/.env');
-
-$contentUrl = $setup->get_env_key('CONTENT_URL');
-$netInstallSrc = $setup->get_env_key('NET_INSTALL_SRC');
-
-// With the library in object storage, files are handed out by index.php.
-if (!empty($setup->get_env_key('STORAGE_NAME'))) {
-    $contentUrl = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/index.php/files';
-}
-
-if (!$netInstallSrc) {
-    $netInstallSrc = $_SERVER['SERVER_ADDR'] . ':' . $_SERVER['SERVER_PORT'];
-}
-
-$dstAddr = $_POST["dstAddr"];
-$dstPort = 2000;
-
-$strPayload = "";
-foreach ($_POST["listFiles"] as $key => $file) {
-    $strPayload .= $netInstallSrc . $contentUrl . '/' . $file . "\n";
-}
-
-$strPayload = mb_convert_encoding($strPayload, 'ASCII');
-$payload = pack("N", strlen($strPayload)) . $strPayload;
-
-$status = new stdClass;
-$status->int = -1;
-
-$socket = @socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
-if ($socket === false) {
-    $status->msg = "Error Creating Socket";
-} else if (@socket_connect($socket, $dstAddr, $dstPort) === false) {
-    $status->msg = "Error Connecting to Socket";
-} else if (@socket_write($socket, $payload, strlen($payload)) === false) {
-    $status->msg = "Error Writing to Socket";
-} else {
-    $status->msg = "OK";
-    $status->int = 0;
-}
-
-header("Content-Type: application/json");
-echo json_encode($status);
+// Kept so that the page's address for net install still works. The work is
+// done in index.php, behind the same access check as everything else.
+$_GET['netinstall'] = '1';
+require __DIR__ . '/index.php';

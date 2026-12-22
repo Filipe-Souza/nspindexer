@@ -57,3 +57,44 @@ body {
 .jconfirm-content div {
     overflow-y: hidden;
 }
+
+/* The token prompt covers the page until a token has been accepted. */
+.gate {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: #212529;
+}
+
+.gate-card {
+    width: 100%;
+    max-width: 26rem;
+    padding: 2rem;
+    border-radius: .5rem;
+    background: #fff;
+    box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .4);
+}
+
+.gate-card h1 {
+    font-size: 1.5rem;
+}
+
+.gate-card .btn {
+    width: 100%;
+    margin-top: 1rem;
+}
+
+.gate-err {
+    margin: .75rem 0 0;
+    color: #dc3545;
+}
+
+.gate-note {
+    margin: 1rem 0 0;
+    font-size: .8rem;
+    color: #6c757d;
+}

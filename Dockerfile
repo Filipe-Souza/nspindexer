@@ -21,16 +21,32 @@ RUN <<'EOF' cat >> /etc/apache2/sites-available/000-default.conf
     ErrorLog ${APACHE_LOG_DIR}/error.log
     CustomLog ${APACHE_LOG_DIR}/access.log combined
 
+    # Access is checked by index.php, so the web server must not hand out
+    # anything else by itself: only the two scripts and the page's own
+    # styles, scripts and images. Settings, keys, the token records and any
+    # games kept under this directory stay out of reach.
     <Directory /var/www/html>
         Options +FollowSymLinks -MultiViews
         AllowOverride None
-        Require all granted
+        Require all denied
+
+        <FilesMatch "^(index\.php|netinstall\.php)?$">
+            Require all granted
+        </FilesMatch>
 
         <IfModule mod_speling.c>
             CheckSpelling On
             CheckCaseOnly On
         </IfModule>
     </Directory>
+
+    <DirectoryMatch "^/var/www/html/(css|js|img)(/|$)">
+        Require all granted
+    </DirectoryMatch>
+
+    <DirectoryMatch "^/var/www/html/(lib|tools)(/|$)">
+        Require all denied
+    </DirectoryMatch>
 </VirtualHost>
 EOF
 

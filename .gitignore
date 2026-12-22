@@ -13,3 +13,4 @@ prod.keys
 prod_keys/**
 !prod_keys/.keep
 storage/
+auth/
