@@ -7,6 +7,11 @@ $setup = new Setup(dirname( __FILE__ ) . '/.env');
 $contentUrl = $setup->get_env_key('CONTENT_URL');
 $netInstallSrc = $setup->get_env_key('NET_INSTALL_SRC');
 
+// With the library in object storage, files are handed out by index.php.
+if (!empty($setup->get_env_key('STORAGE_NAME'))) {
+    $contentUrl = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/index.php/files';
+}
+
 if (!$netInstallSrc) {
     $netInstallSrc = $_SERVER['SERVER_ADDR'] . ':' . $_SERVER['SERVER_PORT'];
 }
