@@ -161,7 +161,7 @@ function matchTitleIds($files)
                 $version = $versionMatches[0];
                 $baseTitleId = getBaseTitleId($titleId);
                 // add Update only if the Base TitleId for it exists
-                if ($titles[$baseTitleId]) {
+                if (isset($titles[$baseTitleId])) {
                     $titles[$baseTitleId]['updates'][$version] = array(
                         "path" => $file
                     );
@@ -171,7 +171,7 @@ function matchTitleIds($files)
         } else {
             $baseTitleId = getBaseTitleId($titleId);
             // add DLC only if the Base TitleId for it exists
-            if ($titles[$baseTitleId]) {
+            if (isset($titles[$baseTitleId])) {
                 $titles[$baseTitleId]['dlc'][$titleId] = array(
                     "path" => $file
                 );
@@ -241,36 +241,37 @@ function outputTitles($forceUpdate = false)
         $titles = matchTitleIds(getFileList($gameDir));
         $output = array();
         foreach ($titles['titles'] as $titleId => $title) {
+            // A title may be missing from the metadata (unlisted or brand
+            // new): every lookup below has to cope with that.
+            $meta = $titlesJson[$titleId] ?? array();
+            $versions = $versionsJson[strtolower($titleId)] ?? array();
             $latestVersion = 0;
             $updateTitleId = substr_replace($titleId, "800", -3);
-            if (array_key_exists($updateTitleId, $titlesJson)) {
-				if($titlesJson[$updateTitleId]["version"] != null){
-					$latestVersion = $titlesJson[$updateTitleId]["version"];
-				}
-				
+            if (isset($titlesJson[$updateTitleId]["version"])) {
+                $latestVersion = $titlesJson[$updateTitleId]["version"];
             }
-            $realeaseDate = DateTime::createFromFormat('Ynd', $titlesJson[$titleId]["releaseDate"]);
-            $latestVersionDate = $realeaseDate->format('Y-m-d');
-            if (array_key_exists(strtolower($titleId), $versionsJson)) {
-                $latestVersionDate = $versionsJson[strtolower($titleId)][$latestVersion];
+            $realeaseDate = DateTime::createFromFormat('Ynd', (string)($meta["releaseDate"] ?? ''));
+            $latestVersionDate = $realeaseDate ? $realeaseDate->format('Y-m-d') : null;
+            if (isset($versions[$latestVersion])) {
+                $latestVersionDate = $versions[$latestVersion];
             }
             $game = array(
                 "path" => $title["path"],
                 "fileType" => guessFileType($gameDir . "/" . $title["path"]),
-                "name" => $titlesJson[$titleId]["name"],
-                "thumb" => $titlesJson[$titleId]["iconUrl"],
-                "banner" => $titlesJson[$titleId]["bannerUrl"],
-                "intro" => $titlesJson[$titleId]["intro"],
+                "name" => $meta["name"] ?? null,
+                "thumb" => $meta["iconUrl"] ?? null,
+                "banner" => $meta["bannerUrl"] ?? null,
+                "intro" => $meta["intro"] ?? null,
                 "latest_version" => $latestVersion,
                 "latest_date" => $latestVersionDate,
-                "size" => $titlesJson[$titleId]["size"],
+                "size" => $meta["size"] ?? null,
                 "size_real" => getFileSize($gameDir . "/" . $title["path"])
             );
             $updates = array();
             foreach ($title["updates"] as $updateVersion => $update) {
                 $updates[(int)$updateVersion] = array(
                     "path" => $update["path"],
-                    "date" => $versionsJson[strtolower($titleId)][$updateVersion],
+                    "date" => $versions[$updateVersion] ?? null,
                     "size_real" => getFileSize($gameDir . "/" . $update["path"])
                 );
             }
@@ -279,8 +280,8 @@ function outputTitles($forceUpdate = false)
             foreach ($title["dlc"] as $dlcId => $d) {
                 $dlcs[$dlcId] = array(
                     "path" => $d["path"],
-                    "name" => $titlesJson[$dlcId]["name"],
-                    "size" => $titlesJson[$dlcId]["size"],
+                    "name" => $titlesJson[$dlcId]["name"] ?? null,
+                    "size" => $titlesJson[$dlcId]["size"] ?? null,
                     "size_real" => getFileSize($gameDir . "/" . $d["path"])
                 );
             }
@@ -294,6 +295,60 @@ function outputTitles($forceUpdate = false)
         file_put_contents(CACHE_DIR . "/games.json", $json);
     }
     return $json;
+}
+
+/*
+ * Serves a game's artwork from this server, so clients that cannot (or
+ * should not) reach the image host themselves still get pictures. The image
+ * is downloaded once and kept in the cache directory.
+ *
+ * Only a Title ID is accepted. The address comes from our own metadata,
+ * never from the request.
+ */
+function outputArtwork($titleId, $kind)
+{
+    if (preg_match('/^' . REGEX_TITLEID_BASE . '$/i', $titleId) !== 1) {
+        http_response_code(400);
+        die();
+    }
+    $titleId = strtoupper($titleId);
+    $file = CACHE_DIR . "/art_" . $kind . "_" . $titleId . ".jpg";
+    if (!file_exists($file)) {
+        // The list of games is small and already has the addresses; even a
+        // stale copy will do here, so only build it if there is none.
+        $gamesFile = CACHE_DIR . "/games.json";
+        $games = json_decode(file_exists($gamesFile) ? file_get_contents($gamesFile) : outputTitles(), true);
+        $url = $games['titles'][$titleId][$kind] ?? null;
+        if (!is_string($url) || preg_match('#^https?://#i', $url) !== 1) {
+            http_response_code(404);
+            die();
+        }
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+        curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
+        curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS_STR, 'http,https');
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ');
+        $data = curl_exec($ch);
+        $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        // Keep only what really is a JPEG of a sane size.
+        if ($data === false || $status != 200 || strlen($data) > 16 * 1024 * 1024 || substr($data, 0, 2) !== "\xFF\xD8") {
+            http_response_code(502);
+            die();
+        }
+        $tmp = $file . "." . getmypid() . ".tmp";
+        file_put_contents($tmp, $data);
+        rename($tmp, $file);
+    }
+    header("Content-Type: image/jpeg");
+    header("Content-Length: " . filesize($file));
+    header("Cache-Control: public, max-age=604800");
+    readfile($file);
 }
 
 function outputTinfoil()
@@ -340,6 +395,12 @@ if (isset($_GET["config"])) {
 } elseif (isset($_GET['metadata'])) {
     header("Content-Type: application/json");
     echo refreshMetadata();
+    die();
+} elseif (!empty($_GET['thumb'])) {
+    outputArtwork($_GET['thumb'], 'thumb');
+    die();
+} elseif (!empty($_GET['banner'])) {
+    outputArtwork($_GET['banner'], 'banner');
     die();
 } elseif (!empty($_GET['rename'])) {
     header("Content-Type: application/json");
