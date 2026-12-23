@@ -534,7 +534,6 @@ function getMetadata($type, $refresh = false)
         curl_setopt($ch, CURLOPT_HEADER, 0);
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ');
         $json = curl_exec($ch);
-        curl_close($ch);
         file_put_contents(CACHE_DIR . "/" . $type . ".json", $json);
     }
     return json_decode($json, true);
@@ -673,7 +672,6 @@ function outputArtwork($titleId, $kind)
         curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ');
         $data = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
         // Keep only what really is a JPEG of a sane size.
         if ($data === false || $status != 200 || strlen($data) > 16 * 1024 * 1024 || substr($data, 0, 2) !== "\xFF\xD8") {
             http_response_code(502);

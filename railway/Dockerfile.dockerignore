@@ -1,0 +1,16 @@
+# Build context for railway/Dockerfile: nothing but what the image copies in.
+# Everything is left out, then the needed files are let back in, so settings
+# (.env), keys, games and the rest of the repository never reach the build.
+*
+!index.php
+!netinstall.php
+!page.html
+!VERSION
+!lib/*.php
+!css
+!js
+!img
+!tools/token.php
+!railway
+**/*.map
+railway/README.md

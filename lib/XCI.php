@@ -7,7 +7,7 @@ class XCI
     function __construct($path, $keys)
     {
         if ($keys == null) {
-            return false;
+            return;
         }
         $this->path = $path;
         $this->keys = $keys;

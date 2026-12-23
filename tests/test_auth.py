@@ -6,6 +6,11 @@ library and talks to it over HTTP, the way a console or a browser would.
 Needs Docker and Python 3:
 
     python3 tests/test_auth.py
+
+The same checks run against the image made for Railway (nginx and php-fpm,
+railway/Dockerfile) with:
+
+    AUTHTEST_TARGET=railway python3 tests/test_auth.py
 """
 import json
 import os
@@ -20,8 +25,12 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IMAGE = "nspindexer-authtest"
-NAME = "nspindexer-authtest"
+RAILWAY = os.environ.get("AUTHTEST_TARGET", "") == "railway"
+IMAGE = "nspindexer-authtest-railway" if RAILWAY else "nspindexer-authtest"
+NAME = IMAGE
+# Where the application is inside the container, and the port it listens on.
+APP = "/app" if RAILWAY else "/var/www/html"
+INSIDE_PORT = 8080 if RAILWAY else 80
 PORT = int(os.environ.get("AUTHTEST_PORT", "18090"))
 BASE = "http://127.0.0.1:%d" % PORT
 
@@ -73,17 +82,25 @@ def sign_in(token):
 
 def tool(work, *args):
     """Runs the token tool the way an administrator would, inside the container image."""
-    p = sh("docker", "run", "--rm", "-u", "%d:%d" % (os.getuid(), os.getgid()),
-           "-v", ROOT + ":/var/www/html:ro", "-v", work + "/auth:/etc/nspindexer",
-           IMAGE, "php", "tools/token.php", "--file", "/etc/nspindexer/tokens.json", "--iterations", "2000", *args)
+    # The Railway image carries its own copy of the tool; the other one runs
+    # the application from a mounted checkout.
+    source = [] if RAILWAY else ["-v", ROOT + ":" + APP + ":ro"]
+    p = sh("docker", "run", "--rm", "-u", "%d:%d" % (os.getuid(), os.getgid()), *source,
+           "-v", work + "/auth:/etc/nspindexer", "-w", APP, "--entrypoint", "php",
+           IMAGE, "tools/token.php", "--file", "/etc/nspindexer/tokens.json", "--iterations", "2000", *args)
     return p.returncode, p.stdout + p.stderr
 
 
 def start(work, env_name="env"):
     sh("docker", "rm", "-f", NAME)
-    p = sh("docker", "run", "-d", "--name", NAME, "-p", "127.0.0.1:%d:80" % PORT,
-           "-v", ROOT + ":/var/www/html:ro",
-           "-v", work + "/" + env_name + ":/var/www/html/.env:ro",
+    if RAILWAY:
+        # Every kind of PHP message is logged here, so that one the image's
+        # own settings would keep quiet still fails the run.
+        source = ["-e", "PORT=%d" % INSIDE_PORT, "-v", work + "/strict.ini:/usr/local/etc/php/conf.d/zz-strict.ini:ro"]
+    else:
+        source = ["-v", ROOT + ":" + APP + ":ro"]
+    p = sh("docker", "run", "-d", "--name", NAME, "-p", "127.0.0.1:%d:%d" % (PORT, INSIDE_PORT), *source,
+           "-v", work + "/" + env_name + ":" + APP + "/.env:ro",
            "-v", work + "/games:/srv/games:ro",
            "-v", work + "/auth:/etc/nspindexer:ro",
            IMAGE)
@@ -100,7 +117,8 @@ def start(work, env_name="env"):
 
 
 def main():
-    if sh("docker", "build", "-q", "-t", IMAGE, ROOT).returncode != 0:
+    dockerfile = ["-f", ROOT + "/railway/Dockerfile"] if RAILWAY else []
+    if sh("docker", "build", "-q", "-t", IMAGE, *dockerfile, ROOT).returncode != 0:
         sys.exit("docker build failed")
     work = tempfile.mkdtemp(prefix="nspindexer-authtest-")
     os.chmod(work, 0o755)
@@ -148,7 +166,9 @@ CACHE_DIR="/tmp/cache"
     with open(work + "/env", "w") as f:
         f.write(env)
     with open(work + "/env-inside", "w") as f:
-        f.write(env.replace('GAME_DIR="/srv/games"', 'GAME_DIR="/var/www/html/img"'))
+        f.write(env.replace('GAME_DIR="/srv/games"', 'GAME_DIR="%s/img"' % APP))
+    with open(work + "/strict.ini", "w") as f:
+        f.write("error_reporting = E_ALL\n")
 
     file_url = "/index.php/files/" + urllib.parse.quote(base)
     data_routes = ["?config", "?titles", "?tinfoil", "?DBI", "?metadata", "?thumb=0100AAAABBBB2000",
@@ -267,7 +287,10 @@ CACHE_DIR="/tmp/cache"
     for path in ["/index.php/files/notes.txt", "/index.php/files/missing.nsp",
                  "/index.php/files/..%2Foutside/secret.nsp", "/index.php/files/Game%20One//x.nsp"]:
         status, _, body = request(path, session=session)
-        check(status == 404 and b"root:" not in body and b"outside" not in body, "%s must answer 404, got %d" % (path, status))
+        # nginx resolves the ".." itself, which takes the request out of
+        # /index.php/files/ and into what it refuses outright.
+        want = (403, 404) if RAILWAY and ".." in path else (404,)
+        check(status in want and b"root:" not in body and b"outside" not in body, "%s must answer 404, got %d" % (path, status))
 
     # ---- signed links, for a browser download
     status, _, body = request("/index.php?link=" + urllib.parse.quote(update), session=session)
