@@ -9,5 +9,8 @@ services:
       - "8079:80"
     volumes:
       - ./:/var/www/html
-      - ./storage:/var/www/html/switch/data/games
+      # The library and the token records are mounted outside the web root:
+      # the application refuses to run with either of them inside it.
+      - ./storage:/srv/games:ro
+      - ./auth:/etc/nspindexer:ro
       - ./prod_keys/prod.keys:/app/prod.keys:ro
