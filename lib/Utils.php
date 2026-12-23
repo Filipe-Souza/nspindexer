@@ -73,7 +73,6 @@ function getFileSize32bit($filename)
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HEADER, true);
     $data = curl_exec($ch);
-    curl_close($ch);
     if ($data !== false && preg_match('/Content-Length: (\d+)/', $data, $matches)) {
         return $matches[1];
     }

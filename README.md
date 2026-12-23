@@ -72,6 +72,10 @@ How it works:
 - The access key only needs to list the bucket and read its objects (`s3:ListBucket` and `s3:GetObject`).
 - Rename and Rom Info are switched off, because they need the file on a local disk.
 
+# Railway
+
+`railway.toml` and the `railway/` folder deploy the indexer on [Railway](https://railway.com) from this repository, with the library in a bucket. See [railway/README.md](railway/README.md).
+
 # Known Issue
 - 32Bit System suffer for >2GB limit in many way (fseek and so on) so some features are not working like Rom Info. for Windows users use php > 7.0 as also on 64bit machines lower versions have 32bit integers.
 

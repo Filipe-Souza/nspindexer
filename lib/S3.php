@@ -147,7 +147,6 @@ class S3Storage
         $body = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $problem = curl_error($ch);
-        curl_close($ch);
 
         if ($body === false) {
             throw new RuntimeException("the object storage could not be reached: " . $problem);

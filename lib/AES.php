@@ -85,7 +85,7 @@ class AESCTR
         } else {
             $this->aes = new AESECB($key);
             if (strlen($ctr) != $this->aes->block_size) {
-                return false;
+                return;
             }
             $this->ctr = new CTRCOUNTER($ctr);
         }
@@ -331,7 +331,7 @@ class AESECB
         $this->block_size = 0x10;
         $this->num_rounds = 10;
         if (strlen($key) != $this->block_size) {
-            return false;
+            return;
         }
         $this->keys[] = array_values(unpack("N*", $key));
         foreach (range(1, $this->num_rounds) as $i) {

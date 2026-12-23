@@ -1,0 +1,35 @@
+# Railway: how to build and run the indexer there.
+# https://docs.railway.com/config-as-code/reference
+#
+# The image is built from railway/Dockerfile, which copies in only the code
+# the indexer needs to run. What the service still needs is set as variables
+# in Railway (the bucket, its keys and the access tokens): see
+# railway/README.md.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "railway/Dockerfile"
+# A push that touches none of these does not redeploy.
+watchPatterns = [
+    "/index.php",
+    "/netinstall.php",
+    "/page.html",
+    "/VERSION",
+    "/lib/**",
+    "/css/**",
+    "/js/**",
+    "/img/**",
+    "/tools/**",
+    "/railway/**",
+    "/railway.toml",
+]
+
+[deploy]
+# Answered by the application itself, with or without a token.
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3
+
+# No port setting: Railway gives the container $PORT and the entrypoint makes
+# nginx listen on it.
