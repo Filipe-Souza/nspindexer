@@ -28,6 +28,89 @@ $switchIp = $setup->get_env_key('CONSOLE_IP_ADDRESS');
 $netInstallSrc = $setup->get_env_key('NET_INSTALL_SRC');
 $keyFile = $setup->get_env_key('KEY_FILE');
 
+// With STORAGE_NAME set, the library lives in an S3 (or S3-compatible) bucket
+// instead of GAME_DIR. The list of files comes from the bucket, and each
+// download goes through /index.php/files/<path>, which answers with a
+// redirect to a time-limited link, so the file itself travels straight from
+// the storage to the console.
+define('STORAGE_LINK_LIFETIME', 12 * 60 * 60);
+$storage = null;
+if (!empty($setup->get_env_key('STORAGE_NAME'))) {
+    require 'lib/S3.php';
+    try {
+        foreach (array('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION') as $key) {
+            if (empty($setup->get_env_key($key))) {
+                throw new RuntimeException("STORAGE_NAME is set but " . $key . " is missing");
+            }
+        }
+        $storage = new S3Storage(
+            $setup->get_env_key('AWS_ACCESS_KEY_ID'),
+            $setup->get_env_key('AWS_SECRET_ACCESS_KEY'),
+            $setup->get_env_key('AWS_REGION'),
+            $setup->get_env_key('STORAGE_NAME'),
+            (string)$setup->get_env_key('STORAGE_ENDPOINT', ''),
+            (string)$setup->get_env_key('STORAGE_PREFIX', '')
+        );
+    } catch (Exception $e) {
+        storageFailed($e);
+    }
+    $contentUrl = $_SERVER['SCRIPT_NAME'] . '/files';
+    // Files in a bucket cannot be renamed in place or opened for inspection.
+    $enableRename = false;
+}
+
+function storageFailed($e)
+{
+    http_response_code(502);
+    header("Content-Type: application/json");
+    echo json_encode(array("error" => $e->getMessage()));
+    die();
+}
+
+function storageListing()
+{
+    global $storage;
+    try {
+        return $storage->listFiles();
+    } catch (Exception $e) {
+        storageFailed($e);
+    }
+}
+
+function hasAllowedExtension($file)
+{
+    global $allowedExtensions;
+    $parts = explode('.', $file);
+    return in_array(strtolower(array_pop($parts)), $allowedExtensions);
+}
+
+// Size of a library file, given by its path inside the library.
+function libraryFileSize($file)
+{
+    global $gameDir, $storage;
+    if ($storage !== null) {
+        return storageListing()[$file] ?? 0;
+    }
+    return getFileSize($gameDir . '/' . $file);
+}
+
+if ($storage !== null && strpos($_SERVER['PATH_INFO'] ?? '', '/files/') === 0) {
+    $file = substr($_SERVER['PATH_INFO'], strlen('/files/'));
+    // Only what the indexer would list is handed out, never other objects
+    // that happen to be in the bucket.
+    // "." and ".." are refused as well: some storage servers resolve them,
+    // which would reach outside STORAGE_PREFIX.
+    if (!hasAllowedExtension($file) || array_intersect(explode('/', $file), array('', '.', '..'))) {
+        http_response_code(404);
+        die();
+    }
+    // A link is only good for the kind of request it was made for.
+    $method = ($_SERVER['REQUEST_METHOD'] === 'HEAD') ? 'HEAD' : 'GET';
+    header('Cache-Control: no-store');
+    header('Location: ' . $storage->downloadUrl($file, STORAGE_LINK_LIFETIME, $method), true, 302);
+    die();
+}
+
 if (!file_exists(CACHE_DIR)) {
     if (!@mkdir(CACHE_DIR)) {
         echo "Could not create the cache directory '" . CACHE_DIR . "', please make sure your webserver has write permission to the local directory.";
@@ -72,8 +155,8 @@ $version = trim(file_get_contents('./VERSION'));
 
 function outputRomInfo($path)
 {
-    global $gameDir;
-    if ($romInfo = romInfo($gameDir . '/' . $path)) {
+    global $gameDir, $storage;
+    if ($storage === null && $romInfo = romInfo($gameDir . '/' . $path)) {
         return json_encode($romInfo);
     } else {
         return json_encode(array('int' => -1));
@@ -82,13 +165,20 @@ function outputRomInfo($path)
 
 function getFileList($path)
 {
-    global $allowedExtensions;
-    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    global $storage;
     $arrFiles = array();
-    foreach ($files as $file) {
-        $parts = explode('.', $file);
-        if (!$file->isDir() && in_array(strtolower(array_pop($parts)), $allowedExtensions)) {
-            array_push($arrFiles, str_replace($path . '/', '', $file->getPathname()));
+    if ($storage !== null) {
+        foreach (array_keys(storageListing()) as $file) {
+            if (hasAllowedExtension($file)) {
+                array_push($arrFiles, $file);
+            }
+        }
+    } else {
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($files as $file) {
+            if (!$file->isDir() && hasAllowedExtension($file)) {
+                array_push($arrFiles, str_replace($path . '/', '', $file->getPathname()));
+            }
         }
     }
     natcasesort($arrFiles);
@@ -265,14 +355,14 @@ function outputTitles($forceUpdate = false)
                 "latest_version" => $latestVersion,
                 "latest_date" => $latestVersionDate,
                 "size" => $meta["size"] ?? null,
-                "size_real" => getFileSize($gameDir . "/" . $title["path"])
+                "size_real" => libraryFileSize($title["path"])
             );
             $updates = array();
             foreach ($title["updates"] as $updateVersion => $update) {
                 $updates[(int)$updateVersion] = array(
                     "path" => $update["path"],
                     "date" => $versions[$updateVersion] ?? null,
-                    "size_real" => getFileSize($gameDir . "/" . $update["path"])
+                    "size_real" => libraryFileSize($update["path"])
                 );
             }
             $game['updates'] = $updates;
@@ -282,7 +372,7 @@ function outputTitles($forceUpdate = false)
                     "path" => $d["path"],
                     "name" => $titlesJson[$dlcId]["name"] ?? null,
                     "size" => $titlesJson[$dlcId]["size"] ?? null,
-                    "size_real" => getFileSize($gameDir . "/" . $d["path"])
+                    "size_real" => libraryFileSize($d["path"])
                 );
             }
             $game['dlc'] = $dlcs;
@@ -362,9 +452,9 @@ function outputTinfoil()
     $urlSchema = getURLSchema();
     foreach ($fileList as $file) {
         if (!is_32bit()) {
-            $output["files"][] = ['url' => $urlSchema . '://' . $_SERVER['SERVER_NAME'] . implode('/', array_map('rawurlencode', explode('/', $contentUrl . '/' . $file))), 'size' => getFileSize($gameDir . '/' . $file)];
+            $output["files"][] = ['url' => $urlSchema . '://' . $_SERVER['SERVER_NAME'] . implode('/', array_map('rawurlencode', explode('/', $contentUrl . '/' . $file))), 'size' => libraryFileSize($file)];
         } else {
-            $output["files"][] = ['url' => $urlSchema . '://' . $_SERVER['SERVER_NAME'] . implode('/', array_map('rawurlencode', explode('/', $contentUrl . '/' . $file))), 'size' => floatval(getFileSize($gameDir . '/' . $file))];
+            $output["files"][] = ['url' => $urlSchema . '://' . $_SERVER['SERVER_NAME'] . implode('/', array_map('rawurlencode', explode('/', $contentUrl . '/' . $file))), 'size' => floatval(libraryFileSize($file))];
         }
     }
     $output['success'] = "NSP Indexer";
@@ -404,7 +494,7 @@ if (isset($_GET["config"])) {
     die();
 } elseif (!empty($_GET['rename'])) {
     header("Content-Type: application/json");
-    echo renameRom(rawurldecode($_GET['rename']), isset($_GET['preview']));
+    echo ($storage !== null) ? json_encode(array("int" => -1)) : renameRom(rawurldecode($_GET['rename']), isset($_GET['preview']));
     die();
 } elseif (!empty($_GET['rominfo'])) {
     header("Content-Type: application/json");

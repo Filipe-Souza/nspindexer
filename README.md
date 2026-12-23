@@ -21,6 +21,24 @@ Hope you enjoy it!
 - NSP & XCI File Decryption
 - File Rename Based on TitleID & Version
 
+# Object storage (S3)
+The library can live in an Amazon S3 bucket, or in any S3-compatible service, instead of a local directory. Add these to `.env`:
+
+```
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_REGION=us-east-1
+STORAGE_NAME=my-bucket
+```
+
+`STORAGE_NAME` is the bucket's name, and setting it is what switches object storage on; `GAME_DIR` and `CONTENT_URL` are then ignored. Two more settings are optional: `STORAGE_ENDPOINT` is the address of an S3-compatible server such as MinIO (leave it out for Amazon), and `STORAGE_PREFIX` limits the indexer to one folder of the bucket.
+
+How it works:
+- The list of files and their sizes comes from the bucket. File names follow the same rules as on disk.
+- Files are downloaded from `index.php/files/<path>`. The indexer answers with a redirect to a link on the storage that is valid for 12 hours, so the file travels straight from the storage to the console and the bucket can stay private. The client has to follow redirects.
+- The access key only needs to list the bucket and read its objects (`s3:ListBucket` and `s3:GetObject`).
+- Rename and Rom Info are switched off, because they need the file on a local disk.
+
 # Known Issue
 - 32Bit System suffer for >2GB limit in many way (fseek and so on) so some features are not working like Rom Info. for Windows users use php > 7.0 as also on 64bit machines lower versions have 32bit integers.
 

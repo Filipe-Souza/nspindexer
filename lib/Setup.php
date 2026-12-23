@@ -19,6 +19,12 @@ class Setup {
             'REGEX_TITLEID_BASE',
             'REGEX_TITLEID_UPDATE',
             'CACHE_DIR',
+            'AWS_ACCESS_KEY_ID',
+            'AWS_SECRET_ACCESS_KEY',
+            'AWS_REGION',
+            'STORAGE_NAME',
+            'STORAGE_ENDPOINT',
+            'STORAGE_PREFIX',
         ];
 
         if (file_exists($path)) {
@@ -29,7 +35,9 @@ class Setup {
                 if (!in_array(trim($name), $this->required_env_keys, true)) {
                     echo "Required environment variable key not found: {$name}";
                 }
-                $value = trim($value, "\"'");
+                // Spaces and a Windows line ending go first, or they would
+                // keep the closing quote from being removed.
+                $value = trim(trim($value), "\"'");
 
                 putenv(sprintf('%s=%s', trim($name), trim($value)));
             }
