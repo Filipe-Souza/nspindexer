@@ -36,20 +36,19 @@ COPY css ./css
 COPY js ./js
 COPY img ./img
 COPY tools/token.php ./tools/token.php
-COPY railway/env ./.env
 
 # The only places the running user may write: nginx's working files, and
 # /run/nspindexer and /tmp/nspindexer for the rendered configuration, the
-# token records and the cache. /srv/games is where a library on a volume
-# would be mounted; it is empty and unused with a bucket.
-RUN mkdir -p /run/nspindexer /tmp/nspindexer /srv/games /var/lib/nginx/tmp /var/log/nginx \
+# token records and the cache.
+RUN mkdir -p /run/nspindexer /tmp/nspindexer /var/lib/nginx/tmp /var/log/nginx \
     && chown -R www-data:www-data /run/nspindexer /tmp/nspindexer /var/lib/nginx /var/log/nginx
 
 # Defaults. Each can be replaced by a Railway variable of the same name; the
-# bucket, its keys and TOKENS_JSON have no default (see railway/README.md).
-# Net install is off: the indexer cannot reach a console at home from here.
-ENV GAME_DIR="/srv/games" \
-    CACHE_DIR="/tmp/nspindexer/cache" \
+# bucket, its keys and TOKENS_JSON have no default (see railway/README.md),
+# and without the bucket and its keys the application shows an error instead
+# of an empty library. Net install is off: the indexer cannot reach a console
+# at home from here.
+ENV CACHE_DIR="/tmp/nspindexer/cache" \
     TOKENS_FILE="/run/nspindexer/tokens.json" \
     ALLOWED_EXTENSIONS="nsp,xci,nsz,xcz" \
     ENABLE_NET_INSTALL="false" \

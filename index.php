@@ -9,6 +9,64 @@
 
 require 'lib/Setup.php';
 $setup = new Setup(dirname( __FILE__ ) . '/.env');
+
+// Without its required settings the application cannot run. A visitor is
+// told only that, with nothing about the setup: which settings are missing
+// goes to the server's log, for the administrator. ?health still answers,
+// because the server is up, and so that it stays reachable to show this.
+$missingSettings = $setup->missing();
+if ($missingSettings) {
+    if (isset($_GET['health'])) {
+        header("Content-Type: application/json");
+        header("Cache-Control: no-store");
+        echo json_encode(array("ok" => true));
+        die();
+    }
+    startupFailed("missing required settings: " . implode(", ", $missingSettings));
+}
+
+function startupFailed($reason)
+{
+    $message = "An error occurred trying to run the app. Contact the administrator.";
+    error_log("nspindexer: cannot run, " . $reason);
+    http_response_code(500);
+    header("Cache-Control: no-store");
+    // Anything but the plain page is a program asking (a console, the
+    // page's own script), which gets the same words as JSON.
+    $page = $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET) && empty($_SERVER['PATH_INFO']);
+    if (!$page) {
+        header("Content-Type: application/json");
+        echo json_encode(array("error" => $message));
+        die();
+    }
+    header("Content-Type: text/html; charset=utf-8");
+    echo <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>NSP Indexer</title>
+    <link rel="icon" type="image/svg+xml" href="img/favicon.svg">
+    <link href="css/bootstrap.min.css" rel="stylesheet">
+    <link href="css/nspindexer.css" rel="stylesheet">
+</head>
+<body>
+<div class="gate">
+    <div class="gate-card startup-error" role="alert">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" fill="#dc3545" aria-hidden="true">
+            <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293z"/>
+        </svg>
+        <h1>NSP Indexer</h1>
+        <p>An error occurred trying to run the app.</p>
+        <p>Contact the administrator.</p>
+    </div>
+</div>
+</body>
+</html>
+HTML;
+    die();
+}
 require 'lib/NSP.php';
 require 'lib/XCI.php';
 require 'lib/Utils.php';
@@ -50,11 +108,6 @@ $storage = null;
 if (!empty($setup->get_env_key('STORAGE_NAME'))) {
     require 'lib/S3.php';
     try {
-        foreach (array('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION') as $key) {
-            if (empty($setup->get_env_key($key))) {
-                throw new RuntimeException("STORAGE_NAME is set but " . $key . " is missing");
-            }
-        }
         $storage = new S3Storage(
             $setup->get_env_key('AWS_ACCESS_KEY_ID'),
             $setup->get_env_key('AWS_SECRET_ACCESS_KEY'),

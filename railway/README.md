@@ -14,15 +14,17 @@ Keep the service at one replica. Sessions, the sign-in limit and the cache live 
 
 | Variable | |
 | --- | --- |
-| `STORAGE_NAME` | The bucket's name. |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | A key that can list and read the bucket. Reading is all the indexer does. |
-| `AWS_REGION` | The bucket's region, such as `us-east-1`. |
+| `STORAGE_NAME` | Required. The bucket's name. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Required. A key that can list and read the bucket. Reading is all the indexer does. |
+| `AWS_REGION` | Required. The bucket's region, such as `us-east-1`. |
 | `TOKENS_JSON` | The access token records (see below). Without it the indexer starts but serves nothing. |
 | `STORAGE_ENDPOINT` | Optional. Only for S3-compatible services: the server's address. |
 | `STORAGE_PREFIX` | Optional. Only if the library is in a folder of the bucket. |
 | `PHP_MEMORY_LIMIT` | Optional, `1024M` if not set. Reading the title database takes most of it. |
 
 Everything else has a default in the Dockerfile and can be replaced by a variable of the same name.
+
+While a required variable is missing, the deployment still comes up, and every visitor gets an error page ("An error occurred trying to run the app. Contact the administrator.") instead of the library. Which variable it is appears in the Deploy Logs, as a line starting with `nspindexer: cannot run, missing required settings:`.
 
 ## Access tokens
 

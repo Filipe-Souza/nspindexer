@@ -72,6 +72,10 @@ How it works:
 - The access key only needs to list the bucket and read its objects (`s3:ListBucket` and `s3:GetObject`).
 - Rename and Rom Info are switched off, because they need the file on a local disk.
 
+# Missing settings
+
+If a setting the indexer cannot run without is missing (the library's place, the bucket's keys when `STORAGE_NAME` is set, `TOKENS_FILE`, `CACHE_DIR`, `ALLOWED_EXTENSIONS` or one of the `REGEX_` settings), every request is answered with an error: the page shows "An error occurred trying to run the app. Contact the administrator.", and consoles get the same words as JSON. Which settings are missing is written to the server's log, in a line starting with `nspindexer: cannot run, missing required settings:`. The settings can be in `.env` or in the environment.
+
 # Railway
 
 `railway.toml` and the `railway/` folder deploy the indexer on [Railway](https://railway.com) from this repository, with the library in a bucket. See [railway/README.md](railway/README.md).

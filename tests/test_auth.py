@@ -348,6 +348,36 @@ CACHE_DIR="/tmp/cache"
     status, _, body = request("/index.php?titles")
     check(status == 500 and b"Game One" not in body, "a damaged tokens file must answer 500, got %d" % status)
 
+    # ---- a required setting is missing: the visitor is told only that the
+    # application cannot run, and the log says which setting it is
+    variants = [("env-nokeys", env + 'STORAGE_NAME="some-bucket"\n', "AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION"),
+                ("env-nolibrary", env.replace('GAME_DIR="/srv/games"\n', ""), "STORAGE_NAME (or GAME_DIR)")]
+    if not RAILWAY:
+        # The Railway image sets this one itself.
+        variants.append(("env-notokens", env.replace('TOKENS_FILE="/etc/nspindexer/tokens.json"\n', ""), "TOKENS_FILE"))
+    sentence = "An error occurred trying to run the app. Contact the administrator."
+    for name, text, missing in variants:
+        with open(work + "/" + name, "w") as f:
+            f.write(text)
+        start(work, name)
+        check(request("/index.php?health")[0] == 200, "%s: the server is up, so health must answer" % name)
+        status, headers, body = request("/")
+        check(status == 500 and headers.get("Content-Type", "").startswith("text/html"), "%s: the page must answer 500, got %d" % (name, status))
+        check(b"An error occurred trying to run the app." in body and b"Contact the administrator." in body
+              and b"<svg" in body and b'role="alert"' in body, "%s: the page must show the error" % name)
+        check(b'id="gate"' not in body and b"<script" not in body, "%s: the error page must not carry the application" % name)
+        for word in [b"AWS_", b"STORAGE_NAME", b"GAME_DIR", b"TOKENS_FILE", b"some-bucket"]:
+            check(word not in body, "%s: the error page must not say what is missing (%s)" % (name, word.decode()))
+        for path in ["/index.php?titles", "/index.php?config", file_url, "/netinstall.php"]:
+            status, headers, body = request(path)
+            answer = json.loads(body) if headers.get("Content-Type", "").startswith("application/json") else {}
+            check(status == 500 and answer == {"error": sentence}, "%s: %s must answer 500 with the error, got %d %s" % (name, path, status, body[:80]))
+        status, answer = sign_in("nsp_0000000000000000_" + "A" * 43)
+        check(status == 500 and answer == {"error": sentence}, "%s: sign-in must answer 500, got %d" % (name, status))
+        logs = sh("docker", "logs", NAME)
+        check("missing required settings: " + missing in logs.stdout + logs.stderr,
+              "%s: the log must name the missing settings (%s)" % (name, missing))
+
 
 if __name__ == "__main__":
     main()

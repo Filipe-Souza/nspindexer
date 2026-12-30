@@ -98,3 +98,16 @@ body {
     font-size: .8rem;
     color: #6c757d;
 }
+
+/* Shown instead of the page when the server cannot run. */
+.startup-error {
+    text-align: center;
+}
+
+.startup-error h1 {
+    margin: 1rem 0;
+}
+
+.startup-error p {
+    margin: 0;
+}
